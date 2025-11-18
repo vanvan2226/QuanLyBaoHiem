@@ -1,0 +1,224 @@
+------------------------------------------
+-- SCRIPT AN TOÀN: TỰ KIỂM TRA/ DROP -> TẠO LẠI
+------------------------------------------
+
+/* 1) Tạo database nếu chưa tồn tại - nếu đã có thì dùng luôn */
+IF NOT EXISTS (SELECT 1 FROM sys.databases WHERE name = N'QuanLyBaoHiem')
+BEGIN
+    CREATE DATABASE QuanLyBaoHiem;
+END
+GO
+
+USE QuanLyBaoHiem;
+GO
+
+/* 2) Xóa các object cũ (nếu có) theo thứ tự an toàn */
+
+/* 2.1 Stored procedures, functions, views, triggers */
+IF OBJECT_ID(N'dbo.sp_ChiTraTheoHopDong', N'P') IS NOT NULL
+    DROP PROCEDURE dbo.sp_ChiTraTheoHopDong;
+GO
+
+IF OBJECT_ID(N'dbo.fn_TongTienChiTra', N'FN') IS NOT NULL
+    DROP FUNCTION dbo.fn_TongTienChiTra;
+GO
+
+IF OBJECT_ID(N'dbo.View_HopDongThongTin', N'V') IS NOT NULL
+    DROP VIEW dbo.View_HopDongThongTin;
+GO
+
+-- Trigger is dropped automatically when table is dropped, but safe to drop if exists (server version permitting)
+IF OBJECT_ID(N'dbo.trg_CheckTienChiTra', N'TR') IS NOT NULL
+    DROP TRIGGER dbo.trg_CheckTienChiTra;
+GO
+
+/* 2.2 Drop tables in child->parent order to avoid FK errors */
+IF OBJECT_ID(N'dbo.ChiTra', N'U') IS NOT NULL
+    DROP TABLE dbo.ChiTra;
+GO
+
+IF OBJECT_ID(N'dbo.GiamDinh', N'U') IS NOT NULL
+    DROP TABLE dbo.GiamDinh;
+GO
+
+IF OBJECT_ID(N'dbo.HopDong', N'U') IS NOT NULL
+    DROP TABLE dbo.HopDong;
+GO
+
+IF OBJECT_ID(N'dbo.LoaiBaoHiem', N'U') IS NOT NULL
+    DROP TABLE dbo.LoaiBaoHiem;
+GO
+
+IF OBJECT_ID(N'dbo.KhachHang', N'U') IS NOT NULL
+    DROP TABLE dbo.KhachHang;
+GO
+
+/* 3) Tạo lại bảng (an toàn) */
+
+CREATE TABLE KhachHang (
+    MaKH INT PRIMARY KEY,
+    TenKH NVARCHAR(100) NOT NULL,
+    DiaChi NVARCHAR(200),
+    SoDienThoai VARCHAR(15) CHECK (SoDienThoai LIKE '0%')
+);
+GO
+
+CREATE TABLE LoaiBaoHiem (
+    MaLoaiBH INT PRIMARY KEY,
+    TenLoaiBH NVARCHAR(100) NOT NULL,
+    MoTa NVARCHAR(200)
+);
+GO
+
+CREATE TABLE HopDong (
+    MaHD INT PRIMARY KEY,
+    MaKH INT NOT NULL,
+    MaLoaiBH INT NOT NULL,
+    NgayKy DATE DEFAULT(GETDATE()),
+
+    CONSTRAINT FK_HopDong_KhachHang FOREIGN KEY (MaKH) REFERENCES KhachHang(MaKH),
+    CONSTRAINT FK_HopDong_LoaiBaoHiem FOREIGN KEY (MaLoaiBH) REFERENCES LoaiBaoHiem(MaLoaiBH)
+);
+GO
+
+CREATE TABLE GiamDinh (
+    MaGD INT PRIMARY KEY,
+    MaHD INT NOT NULL,
+    NgayGiamDinh DATE NOT NULL,
+    KetQua NVARCHAR(200),
+
+    CONSTRAINT FK_GiamDinh_HopDong FOREIGN KEY (MaHD) REFERENCES HopDong(MaHD)
+);
+GO
+
+CREATE TABLE ChiTra (
+    MaCT INT PRIMARY KEY,
+    MaHD INT NOT NULL,
+    SoTienChiTra DECIMAL(18,2) CHECK (SoTienChiTra >= 0),
+    NgayChiTra DATE,
+
+    CONSTRAINT FK_ChiTra_HopDong FOREIGN KEY (MaHD) REFERENCES HopDong(MaHD)
+);
+GO
+
+/* 4) Chèn dữ liệu mẫu */
+/* Nếu bạn chạy nhiều lần, tránh chèn trùng: xóa dòng mẫu trước, hoặc chỉ insert nếu chưa có */
+-- Xóa dữ liệu mẫu trước (an toàn)
+DELETE FROM ChiTra WHERE MaCT IN (301,302,303,304,305);
+DELETE FROM GiamDinh WHERE MaGD IN (201,202,203,204,205);
+DELETE FROM HopDong WHERE MaHD IN (101,102,103,104,105);
+DELETE FROM LoaiBaoHiem WHERE MaLoaiBH IN (1,2,3,4,5);
+DELETE FROM KhachHang WHERE MaKH IN (1,2,3,4,5);
+
+-- Chèn
+INSERT INTO KhachHang (MaKH, TenKH, DiaChi, SoDienThoai) VALUES
+(1, N'Nguyen Van A', N'Hà Nội', '0912345678'),
+(2, N'Tran Thi B', N'HCM', '0987654321'),
+(3, N'Le Van C', N'Đà Nẵng', '0901122334'),
+(4, N'Pham Thi D', N'Cần Thơ', '0933445566'),
+(5, N'Hoang Van E', N'Hải Phòng', '0911555333');
+GO
+
+INSERT INTO LoaiBaoHiem (MaLoaiBH, TenLoaiBH, MoTa) VALUES
+(1, N'Bảo hiểm sức khỏe', N'Chi trả viện phí'),
+(2, N'Bảo hiểm xe', N'Tai nạn xe cơ giới'),
+(3, N'Bảo hiểm nhân thọ', N'Hỗ trợ tài chính'),
+(4, N'Bảo hiểm tai nạn', N'Tai nạn lao động'),
+(5, N'Bảo hiểm du lịch', N'Hỗ trợ khi đi nước ngoài');
+GO
+
+INSERT INTO HopDong (MaHD, MaKH, MaLoaiBH, NgayKy) VALUES
+(101, 1, 1, '2024-01-10'),
+(102, 2, 2, '2024-02-12'),
+(103, 3, 3, '2024-03-15'),
+(104, 4, 1, '2024-04-20'),
+(105, 5, 4, '2024-05-25');
+GO
+
+INSERT INTO GiamDinh (MaGD, MaHD, NgayGiamDinh, KetQua) VALUES
+(201, 101, '2024-01-11', N'Hợp lệ'),
+(202, 102, '2024-02-15', N'Cần bổ sung hồ sơ'),
+(203, 103, '2024-03-20', N'Hợp lệ'),
+(204, 104, '2024-04-22', N'Từ chối'),
+(205, 105, '2024-05-27', N'Hợp lệ');
+GO
+
+INSERT INTO ChiTra (MaCT, MaHD, SoTienChiTra, NgayChiTra) VALUES
+(301, 101, 5000000, '2024-01-20'),
+(302, 102, 2000000, '2024-02-20'),
+(303, 103, 15000000, '2024-03-25'),
+(304, 104, 0, '2024-04-30'),
+(305, 105, 3000000, '2024-06-01');
+GO
+
+/* 5) Tạo index, view, procedure, function, trigger (Chương 5 objects) */
+/* 5.1 Index */
+-- Nếu đã tồn tại index với cùng tên trên table, DROP INDEX (an toàn)
+IF EXISTS (
+    SELECT 1 FROM sys.indexes i
+    JOIN sys.objects o ON i.object_id = o.object_id
+    WHERE i.name = N'IDX_KHACHHANG_SDT' AND o.name = N'KhachHang'
+)
+BEGIN
+    DROP INDEX IDX_KHACHHANG_SDT ON dbo.KhachHang;
+END
+GO
+
+CREATE INDEX IDX_KHACHHANG_SDT
+ON KhachHang(SoDienThoai);
+GO
+
+/* 5.2 View */
+CREATE VIEW View_HopDongThongTin AS
+SELECT HD.MaHD, KH.TenKH, LBH.TenLoaiBH, HD.NgayKy
+FROM HopDong HD
+JOIN KhachHang KH ON KH.MaKH = HD.MaKH
+JOIN LoaiBaoHiem LBH ON LBH.MaLoaiBH = HD.MaLoaiBH;
+GO
+
+/* 5.3 Stored Procedure */
+CREATE PROCEDURE sp_ChiTraTheoHopDong
+    @MaHD INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT * FROM ChiTra WHERE MaHD = @MaHD;
+END;
+GO
+
+/* 5.4 User Defined Function */
+CREATE FUNCTION fn_TongTienChiTra (@MaKH INT)
+RETURNS DECIMAL(18,2)
+AS
+BEGIN
+    DECLARE @res DECIMAL(18,2);
+    SELECT @res = SUM(CT.SoTienChiTra)
+    FROM ChiTra CT
+    JOIN HopDong HD ON CT.MaHD = HD.MaHD
+    WHERE HD.MaKH = @MaKH;
+    RETURN ISNULL(@res, 0);
+END;
+GO
+
+/* 5.5 Trigger */
+CREATE TRIGGER trg_CheckTienChiTra
+ON ChiTra
+FOR INSERT, UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF EXISTS (SELECT 1 FROM inserted WHERE SoTienChiTra < 0)
+    BEGIN
+        RAISERROR ('So tien chi tra khong duoc am!', 16, 1);
+        ROLLBACK TRANSACTION;
+    END
+END;
+GO
+
+/* 6) Kiểm tra nhanh: */
+SELECT DB_NAME() AS CurrentDB;
+SELECT TOP 5 * FROM KhachHang;
+SELECT TOP 5 * FROM HopDong;
+SELECT dbo.fn_TongTienChiTra(1) AS TongChiTra_KH1;
+EXEC sp_ChiTraTheoHopDong 101;
+GO
